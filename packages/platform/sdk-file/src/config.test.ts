@@ -142,4 +142,27 @@ describe("local-config", () => {
 
     expect(merged?.runtime).toBe("deno");
   });
+
+  it("merges secret default store and allows project override", () => {
+    const merged = mergeLocalExecutorConfigs(
+      {
+        secrets: {
+          defaults: {
+            store: "keychain",
+            env: "home",
+          },
+        },
+      },
+      {
+        secrets: {
+          defaults: {
+            store: "local",
+          },
+        },
+      },
+    );
+
+    expect(merged?.secrets?.defaults?.store).toBe("local");
+    expect(merged?.secrets?.defaults?.env).toBe("home");
+  });
 });

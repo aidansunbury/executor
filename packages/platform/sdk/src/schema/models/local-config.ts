@@ -21,6 +21,11 @@ export const LocalConfigSecretProviderSourceSchema = Schema.Literal(
   "params",
 );
 
+export const LocalConfigSecretStoreProviderIdSchema = Schema.Literal(
+  "local",
+  "keychain",
+);
+
 export const LocalConfigEnvSecretProviderSchema = Schema.Struct({
   source: Schema.Literal("env"),
 });
@@ -165,6 +170,7 @@ export const LocalConfigSecretsSchema = Schema.Struct({
       env: Schema.optional(Schema.String),
       file: Schema.optional(Schema.String),
       exec: Schema.optional(Schema.String),
+      store: Schema.optional(LocalConfigSecretStoreProviderIdSchema),
     }),
   ),
 });
