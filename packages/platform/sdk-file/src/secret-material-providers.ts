@@ -142,6 +142,11 @@ export const parseSecretStoreProviderId = (value: string | undefined): SecretSto
   return null;
 };
 
+const parseSecretStoreProviderIdFromConfig = (
+  config: LocalExecutorConfig | null | undefined,
+): SecretStoreProviderId | null =>
+  parseSecretStoreProviderId(config?.secrets?.defaults?.store);
+
 const resolveDangerouslyAllowEnvSecrets = (value: boolean | undefined): boolean =>
   value ?? parseBooleanEnv(process.env[DANGEROUSLY_ALLOW_ENV_SECRETS_ENV]);
 
@@ -328,13 +333,15 @@ const isKeychainProviderAvailable = (
 
 export const resolveDefaultSecretStoreProviderId = (input: {
   storeProviderId?: SecretStoreProviderId;
+  configStoreProviderId?: SecretStoreProviderId;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
 } = {}): Effect.Effect<SecretStoreProviderId, never, never> => {
   const localProviderId = LOCAL_SECRET_PROVIDER_ID as SecretStoreProviderId;
   const explicit =
     input.storeProviderId
-    ?? parseSecretStoreProviderId((input.env ?? process.env)[SECRET_STORE_PROVIDER_ENV]);
+    ?? parseSecretStoreProviderId((input.env ?? process.env)[SECRET_STORE_PROVIDER_ENV])
+    ?? input.configStoreProviderId;
   if (explicit) {
     return Effect.succeed(explicit);
   }
@@ -1053,14 +1060,19 @@ export const createDefaultSecretMaterialStorer = (input: {
   executorState: ExecutorStateStoreShape;
   dangerouslyAllowEnvSecrets?: boolean;
   keychainServiceName?: string;
+  localConfig?: LocalExecutorConfig | null;
 }): StoreSecretMaterial => {
   const providers = createSecretMaterialProviderRegistry();
   const runtime = createSecretMaterialProviderRuntime(input);
+  const configStoreProviderId = parseSecretStoreProviderIdFromConfig(
+    input.localConfig,
+  ) ?? undefined;
 
   return ({ purpose, value, name, providerId }) =>
     Effect.gen(function* () {
       const defaultStoreProviderId = yield* resolveDefaultSecretStoreProviderId({
         storeProviderId: parseSecretStoreProviderId(providerId) ?? undefined,
+        configStoreProviderId,
         env: runtime.env,
       });
       const provider = yield* getSecretMaterialProvider({
@@ -1242,9 +1254,14 @@ export const SecretMaterialLive = (input: {
     SecretMaterialUpdaterLive(input),
   );
 
-export const createLocalInstanceConfigResolver = (): ResolveInstanceConfig => () => {
+export const createLocalInstanceConfigResolver = (input: {
+  localConfig?: LocalExecutorConfig | null;
+} = {}): ResolveInstanceConfig => () => {
   const explicitDefaultStoreProvider = parseSecretStoreProviderId(
     process.env[SECRET_STORE_PROVIDER_ENV],
+  );
+  const configuredDefaultStoreProvider = parseSecretStoreProviderIdFromConfig(
+    input.localConfig,
   );
   const providers = [
     {
@@ -1261,7 +1278,8 @@ export const createLocalInstanceConfigResolver = (): ResolveInstanceConfig => ()
         process.platform === "darwin" ? "macOS Keychain" : "Desktop Keyring",
       canStore:
         process.platform === "darwin" ||
-        explicitDefaultStoreProvider === KEYCHAIN_SECRET_PROVIDER_ID,
+        explicitDefaultStoreProvider === KEYCHAIN_SECRET_PROVIDER_ID ||
+        configuredDefaultStoreProvider === KEYCHAIN_SECRET_PROVIDER_ID,
     });
   }
 
@@ -1273,6 +1291,7 @@ export const createLocalInstanceConfigResolver = (): ResolveInstanceConfig => ()
 
   return resolveDefaultSecretStoreProviderId({
     storeProviderId: explicitDefaultStoreProvider ?? undefined,
+    configStoreProviderId: configuredDefaultStoreProvider ?? undefined,
   }).pipe(
     Effect.map((resolvedDefaultStoreProvider) => ({
       platform: process.platform,

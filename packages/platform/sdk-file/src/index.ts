@@ -287,6 +287,7 @@ export const createLocalExecutorRepositoriesEffect = (
         resolve: resolveSecretMaterial,
         store: createDefaultSecretMaterialStorer({
           executorState: executorStateStorage.executorState,
+          localConfig: loadedConfig.config,
         }),
         delete: createDefaultSecretMaterialDeleter({
           executorState: executorStateStorage.executorState,
@@ -302,7 +303,9 @@ export const createLocalExecutorRepositoriesEffect = (
         steps: executorStateStorage.executorState.executionSteps,
       },
       instanceConfig: {
-        resolve: createLocalInstanceConfigResolver(),
+        resolve: createLocalInstanceConfigResolver({
+          localConfig: loadedConfig.config,
+        }),
       },
       close: executorStateStorage.close,
     } satisfies ExecutorBackendRepositories;
